@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Списки блокировки{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/blocking_lists.css?v=20261202">
+<div class="heading-row blocking-list-heading"><h1>Списки блокировки</h1><a href="/blocking" class="button secondary">Новый список</a></div>
+<section class="card table-wrap"><table><thead><tr><th>Дата</th><th>Оператор</th><th>Состояние</th><th></th></tr></thead><tbody>
+{% for batch in lists %}<tr><td>{{ batch.created_at|app_datetime }}</td><td>{{ batch.operator }}</td><td>{{ {'analyzing':'Проверяется','ready':'Проверка готова','queued':'Передан в очередь'}.get(batch.status,batch.status) }}</td><td><a href="/blocking-lists/{{ batch.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="4">Списков пока нет.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

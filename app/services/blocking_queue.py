@@ -237,6 +237,8 @@ class BlockingQueueService:
             user = service.get_user(item.target_identifier.strip())
         if user is None:
             raise PermanentBlockingError("Учетная запись AD не найдена")
+        if item.stable_id.strip() and str(user.object_guid).strip().lower().strip('{}') != item.stable_id.strip().lower().strip('{}'):
+            raise PermanentBlockingError('AD вернула другую учётку; сопоставление требует проверки')
         return service, user
 
     def _resolve_zimbra(self, item: BlockingQueueItem) -> tuple[ZimbraService, ZimbraAccountIdentity]:
@@ -250,6 +252,8 @@ class BlockingQueueService:
             identity = service.account_by_address(item.target_identifier.strip())
         if identity is None:
             raise PermanentBlockingError("Учетная запись Zimbra не найдена")
+        if item.stable_id.strip() and identity.zimbra_id.lower() != item.stable_id.lower():
+            raise PermanentBlockingError('Zimbra вернула другой ящик; сопоставление требует проверки')
         return service, identity
 
     def _complete_item(
@@ -276,7 +280,7 @@ class BlockingQueueService:
             item.status = "pending"
             item.next_attempt_at = self._next_retry(item.attempts)
 
-    def _process_ad(self, item: BlockingQueueItem) -> None:
+    def _process_ad(self, item: BlockingQueueItem, *, dry_run: bool | None = None) -> None:
         service, user = self._resolve_ad(item)
         item.target_identifier = user.username
         if user.object_guid:
@@ -288,13 +292,13 @@ class BlockingQueueService:
                 result="already_disabled",
             )
             return
-        if self.settings.dry_run:
+        if (self.settings.dry_run if dry_run is None else dry_run):
             self._complete_item(item, status="dry_run", result="would_disable")
             return
         service.disable_user(user.username)
         self._complete_item(item, status="completed", result="disabled")
 
-    def _process_zimbra(self, item: BlockingQueueItem) -> None:
+    def _process_zimbra(self, item: BlockingQueueItem, *, dry_run: bool | None = None) -> None:
         service, identity = self._resolve_zimbra(item)
         item.target_identifier = identity.primary_email
         if identity.zimbra_id:
@@ -306,22 +310,22 @@ class BlockingQueueService:
                 result="already_closed",
             )
             return
-        if self.settings.dry_run:
+        if (self.settings.dry_run if dry_run is None else dry_run):
             self._complete_item(item, status="dry_run", result="would_close")
             return
         service.close_account(identity.primary_email)
         self._complete_item(item, status="completed", result="closed")
 
-    def _process_item(self, item: BlockingQueueItem) -> None:
+    def _process_item(self, item: BlockingQueueItem, *, dry_run: bool | None = None) -> None:
         item.attempts += 1
         item.last_attempt_at = utcnow()
         try:
             if not item.stable_id.strip() and not item.target_identifier.strip():
                 self._complete_item(item, status='already_completed', result='not_applicable')
             elif item.system == "ad":
-                self._process_ad(item)
+                self._process_ad(item,dry_run=dry_run)
             elif item.system == "zimbra":
-                self._process_zimbra(item)
+                self._process_zimbra(item,dry_run=dry_run)
             else:
                 raise PermanentBlockingError(
                     f"Неизвестная система блокировки: {item.system}"
@@ -382,6 +386,7 @@ class BlockingQueueService:
             if operation is None:
                 raise LookupError("Операция блокировки не найдена")
             now = utcnow()
+            operation.dry_run = bool(operation.dry_run or self.settings.dry_run)
             items = self._queue_items(operation_id)
             for item in items:
                 eligible = item.status == "pending"
@@ -397,7 +402,7 @@ class BlockingQueueService:
                         due = due.replace(tzinfo=timezone.utc)
                     if due > now:
                         continue
-                self._process_item(item)
+                self._process_item(item,dry_run=operation.dry_run)
                 self.db.commit()
 
             self._refresh_operation(operation)

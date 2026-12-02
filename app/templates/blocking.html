@@ -65,13 +65,21 @@
 {% if not card %}
 <section class="card blocking-search-card">
   <form method="get" action="/blocking" class="blocking-search-form">
-    <label for="blocking-query">Работник</label>
+    <label for="blocking-query">ФИО, логин или e-mail</label>
     <div class="blocking-search-row">
       <input id="blocking-query" name="q" value="{{ query }}" placeholder="Например: Миронова" autocomplete="off" autofocus>
       <button type="submit">Найти</button>
     </div>
   </form>
 </section>
+
+{% if user.role in ['admin','operator'] %}
+<section class="card"><details{% if list_text %} open{% endif %}><summary><strong>Блокировка списком</strong></summary>
+<p class="muted">Одна запись в строке: логин, e-mail или ФИО. Сначала система покажет сопоставления; блокировка запускается отдельной кнопкой после выбора записей. До 200 строк.</p>
+<form method="post" action="/blocking-lists" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="blocking-list-text">Список учёток<textarea id="blocking-list-text" name="text" rows="7" maxlength="110000" required placeholder="ivanov.ii&#10;petrov@example.ru&#10;Сидоров Иван Петрович">{{ list_text|default('') }}</textarea></label>
+<button type="submit">Проверить список</button></form><p><a href="/blocking-lists">Ранее загруженные списки</a></p></details></section>
+{% endif %}
 
 {% if directory_status is defined %}
 <p class="muted">Справочник AD/Zimbra обновляется в фоне каждые 6 часов.

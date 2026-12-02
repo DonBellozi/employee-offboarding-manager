@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.models import ADProvisioningOperation, ProvisioningOperation
+from app.models_account_requirement import AccountRequirementPreRegistration
 from app.models_blocking_directory import BlockingDirectoryAccount, BlockingDirectorySync
 from app.services.ad import ActiveDirectoryService
 from app.services.zimbra import ZimbraService
@@ -56,15 +57,20 @@ class BlockingDirectoryService:
             self._seed_created()
 
     def _seed_created(self):
+        pinned={row.provisioning_operation_id:row for row in self.db.scalars(select(AccountRequirementPreRegistration))}
         for operation in self.db.scalars(select(ProvisioningOperation).where(
             (ProvisioningOperation.ad_created.is_(True)) | (ProvisioningOperation.zimbra_created.is_(True))
         ).order_by(ProvisioningOperation.id)).all():
             fio = ' '.join(filter(None, (operation.last_name, operation.first_name, operation.middle_name)))
+            values=dict()
+            if operation.id in pinned:
+                if pinned[operation.id].ad_object_guid:values['ad_guid']=pinned[operation.id].ad_object_guid
+                if pinned[operation.id].zimbra_id:values['zimbra_id']=pinned[operation.id].zimbra_id
             self._upsert('created', f'{operation.login.lower()}|{operation.corporate_email.lower()}',
                 fio=fio, login=operation.login, email=operation.corporate_email,
-                ad_login=operation.login if operation.ad_created else '',
+                ad_login=operation.login if operation.ad_created or operation.ad_enabled else '',
                 zimbra_email=operation.corporate_email if operation.zimbra_created else '',
-                status='created')
+                status='created',**values)
         for operation in self.db.scalars(select(ADProvisioningOperation).where(
             ADProvisioningOperation.ad_created.is_(True)).order_by(ADProvisioningOperation.id)).all():
             self._upsert('created', f'ad:{operation.login.lower()}', fio=operation.full_name,
@@ -72,8 +78,8 @@ class BlockingDirectoryService:
                 zimbra_email=operation.corporate_email, status='created')
         self.db.commit()
 
-    def search(self, query):
-        self.seed_created()
+    def search(self, query, *, seed_created=True):
+        if seed_created:self.seed_created()
         terms = normalized(query).split()
         return [row for row in self.db.scalars(select(BlockingDirectoryAccount).where(
             BlockingDirectoryAccount.present.is_(True)).order_by(BlockingDirectoryAccount.fio)).all()

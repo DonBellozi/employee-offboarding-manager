@@ -1,0 +1,12 @@
+.blocking-list-heading, .blocking-list-actions { flex-wrap: wrap; }
+.blocking-list-actions { align-items: flex-start; }
+.blocking-list-actions form { margin: 0; }
+.blocking-list-table { min-width: 1000px; }
+.blocking-list-table td { min-width: 150px; max-width: 320px; overflow-wrap: anywhere; vertical-align: top; }
+.blocking-list-table th:first-child, .blocking-list-table td:first-child { width: 65px; min-width: 65px; }
+.blocking-list-table input[type="checkbox"] { width: auto; margin: 3px 0; }
+.blocking-list-table select { min-width: 200px; max-width: 290px; }
+.blocking-list-table .muted, .blocking-list-table .journal-error { margin-top: 5px; }
+.blocking-list-table code { overflow-wrap: anywhere; }
+.blocking-list-heading h1 { margin-bottom: 8px; }
+progress { max-width: 100%; }

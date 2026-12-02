@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}Блокировка списком{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/static/blocking_lists.css?v=20261202">
+<div class="heading-row blocking-list-heading"><div><h1>Блокировка списком</h1><p class="muted">Одна запись — один логин, e-mail или ФИО. Оператор: {{ batch.operator }}</p></div><a class="button secondary" href="/blocking">Новый список</a></div>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if dry_run %}<div class="alert warning">DRY RUN: фактическая блокировка отключена.</div>{% endif %}
+{% if batch.status == 'analyzing' %}
+<section class="card" role="status"><strong>Проверяется список: {{ checked }} из {{ items|length }}</strong><p>Проверка идёт в фоне. Страницу можно закрыть и вернуться по этой ссылке.</p><progress value="{{ checked }}" max="{{ items|length }}"></progress></section>
+{% elif batch.status == 'queued' %}
+<div class="alert success">Выбранные записи переданы в очередь блокировки. Ниже показан результат отдельно для AD и почты.</div>
+{% else %}
+<section class="card"><strong>Проверено: {{ items|length }}. Готово к блокировке: {{ ready }}.</strong><p class="muted">Проверьте найденные учётки и отметьте нужные строки. Неотмеченные, неоднозначные и повторные строки не блокируются. В пакете имущество IT Invent не проверяется; при необходимости откройте карточку.</p></section>
+{% endif %}
+<form id="blocking-choose" method="post" action="/blocking-lists/{{ batch.id }}/choose"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ batch.revision }}"></form>
+<form id="blocking-queue" method="post" action="/blocking-lists/{{ batch.id }}/queue"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ batch.revision }}"></form>
+<section class="card table-wrap"><table class="blocking-list-table"><thead><tr><th>Выбор</th><th>Строка</th><th>Найдено</th><th>AD</th><th>Почта</th><th>Состояние</th></tr></thead><tbody>
+{% for item in items %}<tr>
+<td>{% if batch.status == 'ready' and item.status == 'ready' %}<input type="checkbox" name="selected_ids" value="{{ item.id }}" form="blocking-queue" checked aria-label="Выбрать строку {{ item.line_number }}">{% else %}—{% endif %}</td>
+<td><strong>{{ item.line_number }}.</strong> {{ item.input_text }}</td>
+<td>{% if item.snapshot %}<strong>{{ item.snapshot.fio }}</strong>{% if item.snapshot.ad_name and item.snapshot.ad_name != item.snapshot.fio %}<div class="muted">Имя в AD: {{ item.snapshot.ad_name }}</div>{% endif %}{% endif %}
+{% if item.record_id %}<div><a href="/blocking/{{ item.record_id }}" target="_blank" rel="noopener">Карточка ↗</a></div>{% endif %}
+{% if batch.status == 'ready' and item.status in ['ambiguous','error'] and item.candidates %}<label>Сопоставить<select name="choices" form="blocking-choose"><option value="">Не выбирать</option>{% for c in item.candidates %}<option value="{{ item.id }}:{{ c.id }}">{{ c.fio or c.id }} · {{ c.login or '—' }} · {{ c.email or '—' }} · {{ c.origin or '' }}</option>{% endfor %}</select></label>{% endif %}</td>
+<td>{% if item.result and item.result.ad %}<strong>{{ item.result.ad.status_label }}</strong><div><code>{{ item.result.ad.target_identifier }}</code></div>{% if item.result.ad.last_error %}<div class="muted">{{ item.result.ad.last_error }}</div>{% endif %}{% elif item.snapshot %}<code>{{ item.snapshot.ad_login or '—' }}</code><div class="muted">{{ item.snapshot.ad_state }}</div>{% else %}—{% endif %}</td>
+<td>{% if item.result and item.result.zimbra %}<strong>{{ item.result.zimbra.status_label }}</strong><div><code>{{ item.result.zimbra.target_identifier }}</code></div>{% if item.result.zimbra.last_error %}<div class="muted">{{ item.result.zimbra.last_error }}</div>{% endif %}{% elif item.snapshot %}<code>{{ item.snapshot.email or '—' }}</code><div class="muted">{{ item.snapshot.mail_state }}</div>{% else %}—{% endif %}</td>
+<td>{{ item.result.status_label if item.result else labels.get(item.status,item.status) }}{% if item.duplicate_line %}<div class="muted">Совпадает со строкой {{ item.duplicate_line }}</div>{% endif %}{% if batch.status == 'queued' and not item.operation_id and item.status != 'duplicate' %}<div class="muted">Не выбрана для блокировки</div>{% endif %}{% if item.error %}<div class="journal-error">{{ item.error }}</div>{% endif %}{% if item.snapshot.note %}<div class="muted">{{ item.snapshot.note }}</div>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></section>
+{% if batch.status == 'ready' %}<div class="actions blocking-list-actions">
+{% if ready %}<button type="submit" form="blocking-queue">Заблокировать выбранные</button>{% endif %}
+{% if has_choices %}<button type="submit" form="blocking-choose" class="button secondary">Проверить выбранные сопоставления</button>{% endif %}
+<form method="post" action="/blocking-lists/{{ batch.id }}/recheck"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ batch.revision }}"><button class="button secondary">Проверить список заново</button></form></div>{% endif %}
+{% if poll %}<script>window.setTimeout(() => window.location.reload(), 5000);</script>{% endif %}
+{% endblock %}
