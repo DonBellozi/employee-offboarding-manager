@@ -41,6 +41,8 @@ def test_main_registers_decision_form_and_history_routes():
     assert "get" in paths.get("/admin/account-requirements-export", {})
     assert {'get', 'post'}.issubset(paths.get('/techexpert/dismissals/{notification_id}/identity', {}))
     assert {'get', 'post'}.issubset(paths.get('/zimbra-transitions/{action_id}', {}))
+    assert 'get' in paths.get('/equipment-debtors', {})
+    assert 'post' in paths.get('/equipment-debtors/{case_id}/check', {})
 
 
 @pytest.fixture
@@ -181,8 +183,12 @@ def test_requirement_worker_starts_and_stops_with_real_lifespan(monkeypatch, con
     monkeypatch.setattr(main, "OneCSourceRegistryService", Mock())
     monkeypatch.setattr(main, "ZimbraMailCleanupService", Mock())
     monkeypatch.setattr(main, "ZimbraMailRecallService", Mock())
+    debt_service = Mock()
+    monkeypatch.setattr(main, "EquipmentDebtService", debt_service)
     context = main.lifespan(main.app)
     complete_immediately(context.__aenter__())
+    debt_service.return_value.arm.assert_called_once_with()
+    constructors['EquipmentDebtWorker'].return_value.start.assert_called_once_with()
     requirement.assert_called_once_with(main.settings, main.SessionLocal)
     requirement.return_value.start.assert_called_once_with()
     transition = constructors['ZimbraPrimaryTransitionWorker']

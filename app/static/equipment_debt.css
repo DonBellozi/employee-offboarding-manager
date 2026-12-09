@@ -1,0 +1,22 @@
+.equipment-debt-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 0 0 auto; }
+.equipment-debt-actions > .button { text-align: center; }
+.equipment-debt-badge { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 38px; padding: 8px 12px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; color: #64748b; background: #fff; font-weight: 600; font-size: .88rem; text-decoration: none; white-space: nowrap; }
+.equipment-debt-badge:hover { border-color: #94a3b8; color: #334155; }
+.equipment-debt-badge.has-debt { color: #92400e; border-color: #fbbf24; background: #fffbeb; animation: equipment-debt-pulse 3s ease-in-out infinite; }
+@keyframes equipment-debt-pulse { 0%, 100% { background: #fffbeb; box-shadow: 0 0 0 1px rgba(245,158,11,.12); } 50% { background: #fef3c7; box-shadow: 0 0 0 3px rgba(245,158,11,.23), 0 4px 14px rgba(217,119,6,.12); } }
+@media (prefers-reduced-motion: reduce) { .equipment-debt-badge.has-debt { animation: none; } }
+.debt-heading, .debt-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.debt-toolbar { justify-content: flex-start; }
+.debt-toolbar form { margin: 0; }
+.debt-table { min-width: 900px; }
+.debt-table td { min-width: 140px; max-width: 350px; vertical-align: top; overflow-wrap: anywhere; }
+.debt-table .muted, .debt-table details { margin-top: 6px; }
+.debt-equipment { padding-left: 18px; }
+.debt-equipment li { margin-bottom: 12px; }
+.debt-error { color: #b45309; }
+.debt-settings { margin-top: 20px; }
+.debt-settings form { margin-top: 14px; max-width: 600px; }
+.debt-settings input[type=checkbox] { width: auto; }
+.debt-settings .debt-toggle { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.debt-settings .debt-toggle input { margin: 0; flex: 0 0 auto; }
+@media (max-width: 650px) { .equipment-debt-actions { align-self: flex-start; width: auto; max-width: 100%; } .equipment-debt-badge { white-space: normal; } }

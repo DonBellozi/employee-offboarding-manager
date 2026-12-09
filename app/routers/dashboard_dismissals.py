@@ -58,6 +58,7 @@ from app.services.upcoming_dismissals import (
     UpcomingDismissalService,
 )
 from app.services.dismissal_details_cache import DismissalDetailsCacheService
+from app.services.equipment_debt import EquipmentDebtService
 from app.services.employee_arrivals import (
     NOT_REQUIRED_ACTION,
     EmployeeArrivalService,
@@ -1428,6 +1429,7 @@ def dashboard(
                 timezone_name=settings.app_timezone,
                 settings=settings,
             ),
+            equipment_debt=EquipmentDebtService(settings, db).summary(),
             ad_reactivation_alerts=ad_reactivation_alerts,
             zimbra_attention_actions=zimbra_attention_actions,
             techexpert_attention_notifications=(

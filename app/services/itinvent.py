@@ -23,6 +23,7 @@ class ITInventEmployeeAssets:
     owner_display_name: str
     owner_login: str
     equipment: tuple[ITInventEquipment, ...]
+    owner_no: str = ""
 
 
 @dataclass(frozen=True)
@@ -413,9 +414,11 @@ class ITInventService:
         *,
         location_nos: tuple[str, ...] | None = None,
         equipment_types: tuple[tuple[str, str], ...] | None = None,
+        owner_no: str = "",
+        all_assigned: bool = False,
     ) -> ITInventEmployeeAssets:
         normalized = str(login or "").strip().lower()
-        if not normalized:
+        if not normalized and not owner_no:
             raise ValueError("Не передан доменный логин для поиска в IT Invent")
 
         # Совместимость с первой версией интеграции: прямой вызов без
@@ -443,17 +446,18 @@ class ITInventService:
             cursor = conn.cursor()
             # Сначала разрешаем владельца отдельно, чтобы отличать ситуацию
             # «сотрудник найден, имущества нет» от «сотрудник не найден».
+            owner_filter = "OWNER_NO = %s" if owner_no else "LOWER(LTRIM(RTRIM(OWNER_LOGIN))) = LOWER(%s)"
             cursor.execute(
-                """
+                f"""
                 SELECT TOP (2)
                     OWNER_NO,
                     OWNER_DISPLAY_NAME,
                     OWNER_LOGIN
                 FROM dbo.OWNERS
-                WHERE LOWER(LTRIM(RTRIM(OWNER_LOGIN))) = LOWER(%s)
+                WHERE {owner_filter}
                 ORDER BY OWNER_NO
                 """,
-                (normalized,),
+                (self._db_parameter(owner_no) if owner_no else normalized,),
             )
             owners = cursor.fetchall()
             if not owners:
@@ -500,6 +504,10 @@ class ITInventService:
                 if filter_clauses
                 else "1 = 0"
             )
+            if all_assigned:
+                # Debt remains until the owner is removed from ITEMS, even
+                # when location/type selection changes in the normal UI.
+                control_filter, filter_params = "1 = 1", []
 
             cursor.execute(
                 f"""
@@ -540,6 +548,7 @@ class ITInventService:
             owner_display_name=str(owner_name or "").strip(),
             owner_login=str(owner_login or normalized).strip().lower(),
             equipment=equipment,
+            owner_no=self.identifier_text(owner_no),
         )
 
 

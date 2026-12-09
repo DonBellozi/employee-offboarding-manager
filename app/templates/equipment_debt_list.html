@@ -1,0 +1,11 @@
+<section class="card table-wrap"><table class="debt-table"><thead><tr><th>Работник</th><th>Причина и дата</th><th>Оборудование</th><th>Проверка</th><th>Действие</th></tr></thead><tbody>
+{% for case in cases %}<tr>
+<td><strong>{{ case.fio }}</strong><div class="muted">{{ case.organizations|join(', ') }}</div><div><code>{{ case.logins|join(', ') }}</code></div></td>
+<td>{% for reason in case.reason_entries %}<div>{{ reason.label }}</div><div class="muted">{% if reason.dismissal_date %}{{ reason.dismissal_date.strftime('%d.%m.%Y') }}{% else %}{{ reason.occurred_at|app_datetime }}{% endif %}</div>{% endfor %}</td>
+<td>{% if case.equipment_count %}<strong>{{ case.equipment_count }} ед.</strong><details><summary>Состав имущества</summary><ul class="debt-equipment">{% for item in case.equipment %}<li><strong>{{ item.get('name') or item.get('type') or 'Оборудование' }}</strong><div>Инв. № {{ item.get('inventory_number') or '—' }} · Сер. № {{ item.get('serial_number') or '—' }}</div>{% if item.get('accounting_inventory_number') %}<div>Бух. № {{ item.get('accounting_inventory_number') }}</div>{% endif %}</li>{% endfor %}</ul></details>{% else %}<span class="muted">Ожидает подтверждения</span>{% endif %}</td>
+<td>{% if case.last_error %}<strong class="debt-error">Проверка не завершена</strong><div class="debt-error">{{ case.last_error }}</div>{% elif case.status == 'pending' %}Ожидает проверки{% else %}Имущество не возвращено{% endif %}
+{% if case.last_success_at %}<div class="muted">Успешно: {{ case.last_success_at|app_datetime }}</div>{% else %}<div class="muted">Успешной проверки пока нет</div>{% endif %}
+{% if case.last_attempt_at %}<div class="muted">Попытка: {{ case.last_attempt_at|app_datetime }}</div>{% endif %}<div class="muted">Следующая: {{ case.next_attempt_at|app_datetime }}</div></td>
+<td>{% if user.role in ['admin','operator'] %}<form method="post" action="/equipment-debtors/{{ case.id }}/check"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button secondary"{% if not config or not config.enabled %} disabled{% endif %}>Проверить</button></form>{% else %}—{% endif %}</td>
+</tr>{% else %}<tr><td colspan="5">Должников нет. Все поступившие проверки завершены.</td></tr>{% endfor %}
+</tbody></table></section>
