@@ -17,7 +17,7 @@
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label class="debt-toggle"><input type="checkbox" name="enabled"{% if config.enabled %} checked{% endif %}> Фоновая проверка включена</label>
 <label>Интервал, минут<input type="number" name="interval_minutes" min="5" max="1440" value="{{ config.interval_minutes }}" required></label>
-<p class="muted">Пауза сохраняет очередь и последние данные. Дата начала учёта не сбрасывается. Проверяется всё имущество, закреплённое за владельцем, независимо от местоположения.</p><button>Сохранить</button>
+<p class="muted">Пауза сохраняет очередь и последние данные. Дата начала учёта не сбрасывается. Применяются те же правила контроля IT Invent, что и в счётчике оборудования.</p><button>Сохранить</button>
 </form></details>
 {% endif %}
 {% endblock %}

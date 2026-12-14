@@ -12,9 +12,11 @@ from app.models import AuditLog, BlockingOperation, BlockingQueueItem, EmailLogi
 from app.models_dismissal_lifecycle import FinalDismissalBlockRun, FinalDismissalBlockTarget
 from app.models_equipment_debt import EquipmentDebtCase, EquipmentDebtEvent, EquipmentDebtSettings
 from app.services.itinvent import ITInventService
+from app.services.itinvent_control import ITInventControlService
 
 logger = logging.getLogger(__name__)
 REASONS = {"dismissal": "Увольнение", "manual": "Ручная блокировка"}
+CONTROL_FILTER_MIGRATION = "equipment_debt_controlled_filter_v1"
 
 
 def utcnow():
@@ -45,6 +47,7 @@ class EquipmentDebtService:
         """
         config = self.db.get(EquipmentDebtSettings, 1)
         if config is not None:
+            self._schedule_controlled_recount()
             return config
         now = utcnow()
         day = now.astimezone(ZoneInfo(self.settings.app_timezone)).date()
@@ -57,7 +60,28 @@ class EquipmentDebtService:
         self.db.add(AuditLog(actor="system", action="equipment_debt_armed", target="ITInvent",
             result="enabled", details="Учёт новых увольнений и ручных блокировок; история не загружается"))
         self.db.commit()
+        self._schedule_controlled_recount()
         return config
+
+    def _schedule_controlled_recount(self):
+        """One startup migration: recheck tracked cases, never historical HR.
+
+        Old all-assigned snapshots remain visible until a successful filtered
+        query replaces them. Do not reset the activation cutoff or resume a pause.
+        """
+        if self.db.scalar(select(AuditLog.id).where(AuditLog.action == CONTROL_FILTER_MIGRATION).limit(1)):
+            return
+        cases = list(self.db.scalars(select(EquipmentDebtCase).where(EquipmentDebtCase.status != "resolved")))
+        for case in cases:
+            case.next_attempt_at = utcnow()
+            # Startup runs before workers; invalidate an interrupted old scan
+            # so its unfiltered response cannot overwrite the corrected result.
+            case.lease_token, case.lease_until = "", None
+            if not case.last_error:
+                case.last_error = "Ожидает пересчёта по правилам контроля IT Invent"
+        self.db.add(AuditLog(actor="system", action=CONTROL_FILTER_MIGRATION, target="ITInvent",
+            result="queued", details=dump(dict(cases=len(cases), selection="shared_control_filter"))))
+        self.db.commit()
 
     def _identity(self, worker_key, logins):
         if self.db.scalar(select(HRSourceRecord.id).where(HRSourceRecord.worker_key == worker_key).limit(1)):
@@ -199,6 +223,7 @@ class EquipmentDebtService:
         service = ITInventService(self.settings)
         if not service.configured:
             raise RuntimeError("Подключение IT Invent не настроено. Попытки проверки сохраняются")
+        selection = ITInventControlService(self.settings, self.db).load()
         logins = set(json.loads(case.logins_json)) | self._logins(case.worker_key)
         case.logins_json = dump(sorted(logins))
         if not logins:
@@ -212,7 +237,7 @@ class EquipmentDebtService:
         for owner in references:
             try:
                 assets = service.equipment_for_login(owner["login"], owner_no=owner.get("owner_no", ""),
-                    all_assigned=True, location_nos=(), equipment_types=())
+                    location_nos=selection.location_nos, equipment_types=selection.equipment_type_keys)
                 if owner.get("owner_no") and (not assets.owner_found or str(assets.owner_no) != owner["owner_no"]):
                     raise RuntimeError("Сохранённая карточка владельца IT Invent не найдена; отсутствие имущества не подтверждено")
                 if assets.owner_found and not assets.owner_no:
